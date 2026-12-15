@@ -1,0 +1,15 @@
+{
+	"luci-app-dockerman-compose": {
+		"description": "Compose orchestration for luci-app-dockerman (ucode/JS edition)",
+		"read": {
+			"ubus": {
+				"dockerman.compose": [ "status", "list", "dirs", "browse", "read", "job" ]
+			}
+		},
+		"write": {
+			"ubus": {
+				"dockerman.compose": [ "save", "action", "remove", "root_add", "root_remove" ]
+			}
+		}
+	}
+}

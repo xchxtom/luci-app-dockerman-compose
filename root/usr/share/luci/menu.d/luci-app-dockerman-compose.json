@@ -1,0 +1,13 @@
+{
+	"admin/services/dockerman/compose": {
+		"title": "Compose \u7f16\u6392",
+		"order": 3,
+		"action": {
+			"type": "view",
+			"path": "dockerman/compose"
+		},
+		"depends": {
+			"acl": [ "luci-app-dockerman" ]
+		}
+	}
+}
