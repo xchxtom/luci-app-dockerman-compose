@@ -53,13 +53,34 @@ function cmd_exists(cmd) {
 	return (r.code == 0 && length(trim(r.out)) > 0);
 }
 
+// compose 探测结果缓存（同一进程内只探测一次）：
+// compose_mode() 过去每次调用都要起一遍 `docker compose version`，
+// 一次 status/list 会重复探测 3~6 次（每次 ~120ms），是页面加载慢的主因。
+let _probe = null;
+
+function compose_probe() {
+	if (_probe) return _probe;
+	let p = { mode: null, version: null };
+	let r = run([ 'docker', 'compose', 'version', '--short' ]);
+	if (r.code == 0) {
+		p.mode = 'docker compose';
+		p.version = length(trim(r.out)) ? trim(r.out) : null;
+	}
+	else {
+		r = run([ 'docker-compose', 'version', '--short' ]);
+		if (r.code == 0) {
+			p.mode = 'docker-compose';
+			p.version = length(trim(r.out)) ? trim(r.out) : null;
+		}
+		else if (cmd_exists('docker-compose'))
+			p.mode = 'docker-compose';
+	}
+	_probe = p;
+	return p;
+}
+
 function compose_mode() {
-	// 返回 'docker compose' 或 'docker-compose'
-	if (run([ 'docker', 'compose', 'version', '--short' ]).code == 0)
-		return 'docker compose';
-	if (cmd_exists('docker-compose'))
-		return 'docker-compose';
-	return null;
+	return compose_probe().mode;
 }
 
 // 把 compose 子命令拼成 argv 后执行（ucode 的数组不支持 + 拼接，必须逐个 push）
@@ -79,9 +100,7 @@ function compose_run(args) {
 }
 
 function compose_version() {
-	if (!compose_mode()) return null;
-	let r = compose_run([ 'version', '--short' ]);
-	return r.code == 0 ? trim(r.out) : null;
+	return compose_probe().version;
 }
 
 function hash32(str) {
@@ -324,12 +343,12 @@ function job_state(dir) {
 /* ------------------------------------------------------------------ API */
 
 function api_status() {
-	let m = compose_mode();
+	let p = compose_probe();
 	return {
 		ok: true,
-		compose: m,
-		compose_version: m ? compose_version() : null,
-		docker: cmd_exists('docker'),
+		compose: p.mode,
+		compose_version: p.version,
+		docker: p.mode ? true : cmd_exists('docker'),
 		roots: roots(),
 		rundir: RUNDIR
 	};

@@ -90,7 +90,18 @@ function joinPath(dir, name) {
 
 return view.extend({
 	load: function() {
-		return Promise.all([ callStatus(), callList() ]);
+		// list 已经带回 compose 版本与保存位置，一次 RPC 拿全；
+		// 不再并发调 status（省一个 ubus 往返 + 后端少一轮 compose 探测）。
+		return callList().then(function(listData) {
+			listData = listData || {};
+			var status = {
+				ok: listData.ok,
+				compose: listData.compose,
+				compose_version: listData.compose_version,
+				roots: listData.roots || []
+			};
+			return [ status, listData ];
+		});
 	},
 
 	render: function(data) {
@@ -143,6 +154,7 @@ return view.extend({
 		map.appendChild(this.grid);
 
 		this.renderGrid();
+		this._sig = this.sigOf();
 
 		this.timer = window.setInterval(function() {
 			if (document.hidden) return;
@@ -284,6 +296,11 @@ return view.extend({
 
 	/* ---------------------------------------------------------------- 数据刷新 */
 
+	sigOf: function() {
+		try { return JSON.stringify([ this.projects, this.roots ]); }
+		catch (e) { return null; }
+	},
+
 	refresh: function(verbose) {
 		var self = this;
 		return callList().then(function(r) {
@@ -291,9 +308,13 @@ return view.extend({
 				if (verbose) toast('刷新失败：' + errText(r), 'warning');
 				return;
 			}
+			var oldSig = self._sig;
 			self.projects = r.projects || [];
 			self.roots = (r.roots && r.roots.length) ? r.roots : self.roots;
-			self.renderGrid();
+			self._sig = self.sigOf();
+			// 轮询刷新时数据未变就不重绘，避免每 8 秒整表闪烁、打断点击。
+			if (self._sig === null || self._sig !== oldSig || verbose)
+				self.renderGrid();
 			if (verbose) toast('已刷新（%d 个项目）'.format(self.projects.length));
 		}).catch(function(e) {
 			if (verbose) toast('刷新失败：' + e, 'warning');
