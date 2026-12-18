@@ -12,8 +12,8 @@ LUCI_PKGARCH:=all
 LUCI_DEPENDS:=+luci-app-dockerman +docker-compose
 
 PKG_NAME:=luci-app-dockerman-compose
-PKG_VERSION:=2026.12.12
-PKG_RELEASE:=4
+PKG_VERSION:=2026.12.18
+PKG_RELEASE:=5
 PKG_LICENSE:=MIT
 
 include $(TOPDIR)/feeds/luci/luci.mk

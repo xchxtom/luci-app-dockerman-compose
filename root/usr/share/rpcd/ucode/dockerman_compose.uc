@@ -514,16 +514,32 @@ function api_action(dir, action) {
 		return { ok: false, error: '该项目已有任务在运行，请稍候', busy: true };
 
 	let key = job_key(d);
+	// 运行期目录在 tmpfs 上，重启后不存在；job 脚本自己也会 mkdir -p，这里先建好，初始状态才不会写丢
+	mkdir_p(RUNDIR);
+	// 云编仓库在 Windows 下提交时 compose-job.sh 丢了可执行位（装到设备是 0644），
+	// 每次启动前兜底修正；缺脚本直接报错，避免后台静默失败卡在 running
+	let jst = fs.stat(JOB_SCRIPT);
+	if (!jst || jst.type != 'file')
+		return { ok: false, error: `后台任务脚本缺失：${JOB_SCRIPT}` };
+	try { fs.chmod(JOB_SCRIPT, 0755); } catch { }
+
 	// 先写好初始状态，消除前端第一次轮询时的竞态
 	let st = `state=running\naction=${action}\ndir=${d}\nrc=\npid=0\nstarted=${time()}\nended=\n`;
 	fs.writefile(`${RUNDIR}/${key}.status`, st);
 
-	let rc = system([ 'start-stop-daemon', '-S', '-b', '-x', '/bin/sh', '--',
-		JOB_SCRIPT, key, d, action ]);
+	// 不能再用 -x /bin/sh：BusyBox start-stop-daemon 的 -S 会先扫描 /proc 匹配同命令进程，
+	// -x /bin/sh 会命中系统里常驻的 shell 脚本（如 homeproxy 的 clean_log.sh），
+	// 直接判定 "/bin/sh is already running" 返回 rc=1 → 所有动作都报「启动后台任务失败」。
+	// 改用脚本自身路径作为匹配目标与执行程序（shebang 为 /bin/sh），不会与任何 /bin/sh 进程冲突。
+	let rc = system([ 'start-stop-daemon', '-S', '-b', '-x', JOB_SCRIPT, '--',
+		key, d, action ]);
 
 	// start-stop-daemon 成功返回 0；作业脚本自己会覆盖状态文件
-	if (rc != 0)
+	if (rc != 0) {
+		// 别留下 pid=0 的 running 状态，否则之后每次都会被判成「已有任务在运行」
+		fs.unlink(`${RUNDIR}/${key}.status`);
 		return { ok: false, error: `启动后台任务失败（rc=${rc}）` };
+	}
 
 	return { ok: true, key: key, dir: d, action: action };
 }
