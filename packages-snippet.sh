@@ -7,6 +7,8 @@
 # ---------------------------------------------------------------------------
 UPDATE_PACKAGE "dockerman-compose" "xchxtom/luci-app-dockerman-compose" "main"
 FIX_CRLF ./package/luci-app-dockerman-compose
+# 仓库在 Windows 提交时 compose-job.sh 没有可执行位（git mode 100644），必须补回 755
+chmod 755 ./package/luci-app-dockerman-compose/root/usr/libexec/dockerman/compose-job.sh
 
 if [ -f ./package/luci-app-dockerman-compose/Makefile ] &&
 	grep -q 'luci\.mk' ./package/luci-app-dockerman-compose/Makefile; then

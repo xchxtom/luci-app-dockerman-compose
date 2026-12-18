@@ -49,6 +49,7 @@ git push -u origin main
 ```bash
 UPDATE_PACKAGE "dockerman-compose" "xchxtom/luci-app-dockerman-compose" "main"
 FIX_CRLF ./package/luci-app-dockerman-compose
+chmod 755 ./package/luci-app-dockerman-compose/root/usr/libexec/dockerman/compose-job.sh
 
 if [ -f ./package/luci-app-dockerman-compose/Makefile ] &&
 	grep -q 'luci\.mk' ./package/luci-app-dockerman-compose/Makefile; then
@@ -58,6 +59,15 @@ else
 	exit 1
 fi
 ```
+
+> **两个必做修正（已固化到工作区 `OpenWRT-CI-VIKINGYFY/Scripts/Packages.sh`）**：
+> 1. `chmod 755 .../compose-job.sh`：GitHub 仓库由 Windows 提交，`compose-job.sh` 的 git mode 是
+>    `100644`，云编装进固件后是 0644，脚本无法直接 exec。
+> 2. `dockerman_compose.uc` 的后台任务必须用 `start-stop-daemon -S -b -x /usr/libexec/dockerman/compose-job.sh`
+>    启动，**不能用 `-x /bin/sh`**：BusyBox `start-stop-daemon -S` 会先扫描 `/proc` 匹配同命令进程，
+>    `-x /bin/sh` 会被系统常驻 shell 脚本（如 homeproxy 的 `clean_log.sh`）命中，直接报
+>    `"/bin/sh is already running"` 返回 rc=1，页面所有动作都提示「启动后台任务失败（rc=1）」。
+>    `Packages.sh` 的编译前 python 补丁块已包含该替换（幂等），即使 GitHub 仓库还没推新源码也能修好。
 
 `UPDATE_PACKAGE` 会把仓库克隆到 `./package/luci-app-dockerman-compose`；因为**仓库根就是包目录**，
 不需要 `"pkg"` 那个提取子目录的模式。`FIX_CRLF` 是保险（该 CI 里已有此函数）。
@@ -138,3 +148,4 @@ LuCI 里：**服务 → Dockerman → Compose 编排**；强刷一次浏览器�
 | 编译报 `luci-app-dockerman` 重复 / 装出旧界面 | `./package` 与 `./feeds` 各有一份同名包；只保留 feeds 那份（见第四节） |
 | 装上了但菜单没出现且 ubus 没有 `dockerman.compose` | `menu.d`/`acl.d` JSON 里有 `\r` 或被改坏；RPCD 会静默跳过坏插件 |
 | 页面 404 / 403 | 未登录会话访问 LuCI 会 403；402/404 检查 `htdocs/luci-static/resources/view/dockerman/compose.js` 是否真的进了 `/www/luci-static/resources/view/dockerman/` |
+| 所有动作报「启动后台任务失败（rc=1）」 | 看后端是否仍在用 `start-stop-daemon ... -x /bin/sh`（被常驻 `/bin/sh` 脚本误判 already running）；应改为 `-x /usr/libexec/dockerman/compose-job.sh` 并确保脚本 0755。设备上 `ps w \| grep bin/sh` 可复现，`start-stop-daemon -S -b -x /bin/sh -- /bin/true; echo $?` 返回 1 |
